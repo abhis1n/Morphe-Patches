@@ -1,3 +1,10 @@
+# [1.1.0-dev.4](https://github.com/abhis1n/Morphe-Patches/compare/v1.1.0-dev.3...v1.1.0-dev.4) (2026-12-27)
+
+
+### Bug Fixes
+
+* Use Morphe MicroG 8.0 ([bc7db94](https://github.com/abhis1n/Morphe-Patches/commit/bc7db94ff0974e8e8bb529b12e1b02c08210084c))
+
 # [1.1.0-dev.3](https://github.com/abhis1n/Morphe-Patches/compare/v1.1.0-dev.2...v1.1.0-dev.3) (2026-12-27)
 
 
