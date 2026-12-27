@@ -11,11 +11,32 @@ internal object GooglePlayUtilityFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
     returnType = "I",
     parameters = listOf("L", "I"),
-    filters = listOf(
-        string("MetadataValueReader"),
-        string("This should never happen."),
-        string("com.google.android.gms"),
+    strings = listOf(
+        "MetadataValueReader",
+        "This should never happen.",
+        "com.google.android.gms",
     ),
+)
+
+internal object GooglePlayServicesUtilLightFingerprint : Fingerprint(
+    definingClass = "Lcom/google/android/gms/common/GooglePlayServicesUtilLight;",
+    name = "isGooglePlayServicesAvailable",
+    returnType = "I",
+    parameters = listOf("Landroid/content/Context;", "I"),
+)
+
+internal object GoogleApiAvailabilityLightFingerprint : Fingerprint(
+    definingClass = "Lcom/google/android/gms/common/GoogleApiAvailabilityLight;",
+    name = "isGooglePlayServicesAvailable",
+    returnType = "I",
+    parameters = listOf("Landroid/content/Context;", "I"),
+)
+
+internal object GoogleApiAvailabilityLightDefaultFingerprint : Fingerprint(
+    definingClass = "Lcom/google/android/gms/common/GoogleApiAvailabilityLight;",
+    name = "isGooglePlayServicesAvailable",
+    returnType = "I",
+    parameters = listOf("Landroid/content/Context;"),
 )
 
 internal object ServiceCheckFingerprint : Fingerprint(
@@ -30,6 +51,20 @@ internal object CredentialProviderFrameworkImplFingerprint : Fingerprint(
     name = "isAvailableOnDevice",
     returnType = "Z",
     parameters = emptyList(),
+)
+
+internal object CredentialProviderPlayServicesImplFingerprint : Fingerprint(
+    definingClass = "Landroidx/credentials/playservices/CredentialProviderPlayServicesImpl;",
+    name = "isAvailableOnDevice",
+    returnType = "Z",
+    parameters = emptyList(),
+)
+
+internal object CredentialProviderPlayServicesImplMinApkFingerprint : Fingerprint(
+    definingClass = "Landroidx/credentials/playservices/CredentialProviderPlayServicesImpl;",
+    name = "isAvailableOnDevice",
+    returnType = "Z",
+    parameters = listOf("I"),
 )
 
 internal object GmsCoreSupportVendorFingerprint : Fingerprint(

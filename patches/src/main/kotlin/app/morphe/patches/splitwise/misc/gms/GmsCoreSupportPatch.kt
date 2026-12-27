@@ -21,15 +21,21 @@ import app.morphe.patcher.util.returnEarly
 import app.morphe.patches.all.misc.gms.gmsCorePackageQueriesPatch
 import app.morphe.patches.shared.Constants as AppConstants
 import app.morphe.patches.shared.misc.gms.CredentialProviderFrameworkImplFingerprint
+import app.morphe.patches.shared.misc.gms.CredentialProviderPlayServicesImplFingerprint
+import app.morphe.patches.shared.misc.gms.CredentialProviderPlayServicesImplMinApkFingerprint
 import app.morphe.patches.shared.misc.gms.GMS_CORE_EXTENSION_CLASS
 import app.morphe.patches.shared.misc.gms.GmsConstants
 import app.morphe.patches.shared.misc.gms.GmsCoreSupportVendorFingerprint
+import app.morphe.patches.shared.misc.gms.GoogleApiAvailabilityLightDefaultFingerprint
+import app.morphe.patches.shared.misc.gms.GoogleApiAvailabilityLightFingerprint
+import app.morphe.patches.shared.misc.gms.GooglePlayServicesUtilLightFingerprint
 import app.morphe.patches.shared.misc.gms.GooglePlayUtilityFingerprint
 import app.morphe.patches.shared.misc.gms.ServiceCheckFingerprint
 import app.morphe.patches.splitwise.misc.gms.Constants.GMS_CORE_VENDOR_GROUP_ID
 import app.morphe.patches.splitwise.misc.gms.Constants.MORPHE_SPLITWISE_PACKAGE_NAME
 import app.morphe.patches.splitwise.misc.gms.Constants.SPLITWISE_PACKAGE_NAME
 import app.morphe.patches.splitwise.misc.gms.Constants.SPLITWISE_PACKAGE_SIGNATURE
+import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.util.MethodUtil
 import java.util.logging.Logger
 
@@ -179,25 +185,85 @@ val gmsCoreSupportPatch = patch(
 
         // 2. Bypass Google Play Services availability checks BEFORE replaceStrings rewrites
         //    "com.google.android.gms" (which GooglePlayUtilityFingerprint matches on).
+        var availabilityPatched = false
         GooglePlayUtilityFingerprint.matchOrNull()?.method?.let {
             it.returnEarly(0)
+            availabilityPatched = true
             logger.info("GooglePlayUtilityFingerprint matched and bypassed.")
-        } ?: logger.warning("GooglePlayUtilityFingerprint did not match; skipping availability override.")
+        } ?: logger.warning("GooglePlayUtilityFingerprint did not match; trying class-based fallbacks.")
+
+        listOf(
+            "GooglePlayServicesUtilLight" to GooglePlayServicesUtilLightFingerprint,
+            "GoogleApiAvailabilityLight(Context, Int)" to GoogleApiAvailabilityLightFingerprint,
+            "GoogleApiAvailabilityLight(Context)" to GoogleApiAvailabilityLightDefaultFingerprint,
+        ).forEach { (label, fp) ->
+            fp.matchOrNull()?.method?.let {
+                it.returnEarly(0)
+                availabilityPatched = true
+                logger.info("$label.isGooglePlayServicesAvailable bypassed.")
+            }
+        }
+        if (!availabilityPatched) {
+            logger.warning("No Google Play Services availability check matched; availability override skipped.")
+        }
 
         ServiceCheckFingerprint.matchOrNull()?.method?.let {
             it.returnEarly()
             logger.info("ServiceCheckFingerprint matched and bypassed.")
         } ?: logger.warning("ServiceCheckFingerprint did not match; skipping service check override.")
 
-        // 3. Disable Android 14+ system CredentialManager provider so Credential Manager falls back
-        //    to CredentialProviderPlayServicesImpl (which gets routed to GmsCore/MicroG below)
-        //    instead of invoking real Google Play Services through the OS framework.
+        // 3. Route Android 14+ Credential Manager away from the OS framework provider
+        //    (which calls real Google Play Services) to CredentialProviderPlayServicesImpl
+        //    (which gets routed to GmsCore/MicroG below).
         CredentialProviderFrameworkImplFingerprint.matchOrNull()?.method?.let {
             it.returnEarly(false)
             logger.info("CredentialProviderFrameworkImpl.isAvailableOnDevice bypassed.")
         } ?: logger.warning(
             "CredentialProviderFrameworkImpl did not match; skipping CredentialManager framework override."
         )
+
+        var playServicesProviderPatched = false
+        CredentialProviderPlayServicesImplFingerprint.matchOrNull()?.method?.let {
+            it.returnEarly(true)
+            playServicesProviderPatched = true
+            logger.info("CredentialProviderPlayServicesImpl.isAvailableOnDevice() forced true.")
+        }
+        CredentialProviderPlayServicesImplMinApkFingerprint.matchOrNull()?.method?.let {
+            it.returnEarly(true)
+            playServicesProviderPatched = true
+            logger.info("CredentialProviderPlayServicesImpl.isAvailableOnDevice(Int) forced true.")
+        }
+        if (!playServicesProviderPatched) {
+            logger.warning(
+                "CredentialProviderPlayServicesImpl.isAvailableOnDevice did not match."
+            )
+        }
+
+        // Ensure CredentialProviderFactory falls back to the pre-U Play Services provider on API 34+.
+        val factoryClass = classDefByOrNull("Landroidx/credentials/CredentialProviderFactory;")
+        if (factoryClass != null) {
+            val mutableFactory = mutableClassDefBy(factoryClass)
+            mutableFactory.methods.filter {
+                it.name == "getBestAvailableProvider" && !it.name.contains('$')
+            }.forEach { method ->
+                val params = method.parameterTypes.joinToString(",")
+                if (
+                    method.returnType == "Landroidx/credentials/CredentialProvider;" &&
+                    method.parameterTypes.lastOrNull() == "Z" &&
+                    method.implementation != null
+                ) {
+                    val isStatic = AccessFlags.STATIC.isSet(method.accessFlags)
+                    val pSlot = (if (isStatic) 0 else 1) +
+                        method.parameterTypes.dropLast(1).sumOf { if (it == "J" || it == "D") 2 else 1 }
+                    method.addInstruction(0, "const/16 p$pSlot, 0x1")
+                    logger.info("CredentialProviderFactory.getBestAvailableProvider($params) fallback forced.")
+                } else {
+                    logger.info("CredentialProviderFactory.getBestAvailableProvider($params) -> ${method.returnType}")
+                }
+            }
+        } else {
+            logger.warning("CredentialProviderFactory class not found.")
+        }
 
         // 4. Rewrite Google Play Services bytecode strings and content:// URIs to GmsCore.
         val exactReplacements = listOf(
