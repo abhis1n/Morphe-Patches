@@ -1,3 +1,10 @@
+# [1.1.0](https://github.com/abhis1n/Morphe-Patches/compare/v1.0.1...v1.1.0) (2026-12-27)
+
+
+### Features
+
+* add GmsCore support for Splitwise 26.12.2 ([9068e2e](https://github.com/abhis1n/Morphe-Patches/commit/9068e2ecb4f9244ff702a7b3a4f1c561be3508b0))
+
 # [1.1.0-dev.4](https://github.com/abhis1n/Morphe-Patches/compare/v1.1.0-dev.3...v1.1.0-dev.4) (2026-12-27)
 
 
