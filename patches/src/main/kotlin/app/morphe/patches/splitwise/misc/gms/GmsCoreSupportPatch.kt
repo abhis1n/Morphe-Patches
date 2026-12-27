@@ -20,6 +20,7 @@ import app.morphe.patcher.string
 import app.morphe.patcher.util.returnEarly
 import app.morphe.patches.all.misc.gms.gmsCorePackageQueriesPatch
 import app.morphe.patches.shared.Constants as AppConstants
+import app.morphe.patches.shared.misc.gms.CredentialProviderFrameworkImplFingerprint
 import app.morphe.patches.shared.misc.gms.GMS_CORE_EXTENSION_CLASS
 import app.morphe.patches.shared.misc.gms.GmsConstants
 import app.morphe.patches.shared.misc.gms.GmsCoreSupportVendorFingerprint
@@ -176,7 +177,29 @@ val gmsCoreSupportPatch = patch(
             }
         }
 
-        // 2. Rewrite Google Play Services bytecode strings and content:// URIs to GmsCore.
+        // 2. Bypass Google Play Services availability checks BEFORE replaceStrings rewrites
+        //    "com.google.android.gms" (which GooglePlayUtilityFingerprint matches on).
+        GooglePlayUtilityFingerprint.matchOrNull()?.method?.let {
+            it.returnEarly(0)
+            logger.info("GooglePlayUtilityFingerprint matched and bypassed.")
+        } ?: logger.warning("GooglePlayUtilityFingerprint did not match; skipping availability override.")
+
+        ServiceCheckFingerprint.matchOrNull()?.method?.let {
+            it.returnEarly()
+            logger.info("ServiceCheckFingerprint matched and bypassed.")
+        } ?: logger.warning("ServiceCheckFingerprint did not match; skipping service check override.")
+
+        // 3. Disable Android 14+ system CredentialManager provider so Credential Manager falls back
+        //    to CredentialProviderPlayServicesImpl (which gets routed to GmsCore/MicroG below)
+        //    instead of invoking real Google Play Services through the OS framework.
+        CredentialProviderFrameworkImplFingerprint.matchOrNull()?.method?.let {
+            it.returnEarly(false)
+            logger.info("CredentialProviderFrameworkImpl.isAvailableOnDevice bypassed.")
+        } ?: logger.warning(
+            "CredentialProviderFrameworkImpl did not match; skipping CredentialManager framework override."
+        )
+
+        // 4. Rewrite Google Play Services bytecode strings and content:// URIs to GmsCore.
         val exactReplacements = listOf(
             "com.google" to GMS_CORE_VENDOR_GROUP_ID,
             "com.google.android.gms" to gmsCorePackageName,
@@ -201,16 +224,10 @@ val gmsCoreSupportPatch = patch(
             null
         }
 
-        // 3. Bypass Google Play Services availability checks that fail under GmsCore.
-        GooglePlayUtilityFingerprint.matchOrNull()?.method?.returnEarly(0)
-            ?: logger.warning("GooglePlayUtilityFingerprint did not match; skipping availability override.")
-        ServiceCheckFingerprint.matchOrNull()?.method?.returnEarly()
-            ?: logger.warning("ServiceCheckFingerprint did not match; skipping service check override.")
-
-        // 4. Configure the vendor group ID inside the injected extension.
+        // 5. Configure the vendor group ID inside the injected extension.
         GmsCoreSupportVendorFingerprint.method.returnEarly(GMS_CORE_VENDOR_GROUP_ID)
 
-        // 5. Hook the launcher activity's onCreate(Bundle) to verify MicroG at startup.
+        // 6. Hook the launcher activity's onCreate(Bundle) to verify MicroG at startup.
         val targetActivity = launcherActivityClassName ?: DEFAULT_SPLASH_ACTIVITY
         var hooked = false
         var type: String? = "L${targetActivity.replace('.', '/')};"

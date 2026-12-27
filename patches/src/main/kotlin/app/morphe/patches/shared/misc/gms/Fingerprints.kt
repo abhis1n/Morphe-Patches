@@ -25,6 +25,13 @@ internal object ServiceCheckFingerprint : Fingerprint(
     strings = listOf("Google Play Services not available"),
 )
 
+internal object CredentialProviderFrameworkImplFingerprint : Fingerprint(
+    definingClass = "Landroidx/credentials/CredentialProviderFrameworkImpl;",
+    name = "isAvailableOnDevice",
+    returnType = "Z",
+    parameters = emptyList(),
+)
+
 internal object GmsCoreSupportVendorFingerprint : Fingerprint(
     definingClass = GMS_CORE_EXTENSION_CLASS,
     name = "getGmsCoreVendorGroupId",
