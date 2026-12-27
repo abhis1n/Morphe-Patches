@@ -1,3 +1,10 @@
+# [1.1.0-dev.3](https://github.com/abhis1n/Morphe-Patches/compare/v1.1.0-dev.2...v1.1.0-dev.3) (2026-12-27)
+
+
+### Bug Fixes
+
+* force CredentialProviderPlayServicesImpl fallback and GMS availability checks ([6416847](https://github.com/abhis1n/Morphe-Patches/commit/641684721aa2667605ec183c6148288e1b70f452))
+
 # [1.1.0-dev.2](https://github.com/abhis1n/Morphe-Patches/compare/v1.1.0-dev.1...v1.1.0-dev.2) (2026-12-27)
 
 
