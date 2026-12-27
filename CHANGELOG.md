@@ -1,3 +1,10 @@
+# [1.1.0-dev.2](https://github.com/abhis1n/Morphe-Patches/compare/v1.1.0-dev.1...v1.1.0-dev.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* disable CredentialManager framework provider and fix GMS fingerprint order ([682b8a0](https://github.com/abhis1n/Morphe-Patches/commit/682b8a0454fa747838972ee3e28bd86e3735d0ec))
+
 # [1.1.0-dev.1](https://github.com/abhis1n/Morphe-Patches/compare/v1.0.1...v1.1.0-dev.1) (2026-12-27)
 
 
