@@ -30,12 +30,15 @@ import app.morphe.patches.shared.misc.gms.GoogleApiAvailabilityLightDefaultFinge
 import app.morphe.patches.shared.misc.gms.GoogleApiAvailabilityLightFingerprint
 import app.morphe.patches.shared.misc.gms.GooglePlayServicesUtilLightFingerprint
 import app.morphe.patches.shared.misc.gms.GooglePlayUtilityFingerprint
+import app.morphe.patches.shared.misc.gms.LEGACY_GSI_EXTENSION_CLASS
+import app.morphe.patches.shared.misc.gms.LegacyGsiServerClientIdFingerprint
 import app.morphe.patches.shared.misc.gms.ServiceCheckFingerprint
 import app.morphe.patches.splitwise.misc.gms.Constants.GMS_CORE_VENDOR_GROUP_ID
 import app.morphe.patches.splitwise.misc.gms.Constants.MORPHE_SPLITWISE_PACKAGE_NAME
 import app.morphe.patches.splitwise.misc.gms.Constants.SPLITWISE_PACKAGE_NAME
 import app.morphe.patches.splitwise.misc.gms.Constants.SPLITWISE_PACKAGE_SIGNATURE
 import com.android.tools.smali.dexlib2.AccessFlags
+import com.android.tools.smali.dexlib2.iface.value.StringEncodedValue
 import com.android.tools.smali.dexlib2.util.MethodUtil
 import java.util.logging.Logger
 
@@ -45,6 +48,17 @@ private val VALID_PACKAGE_NAME_REGEX = Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z]
 
 private const val DEFAULT_SPLASH_ACTIVITY =
     "com.Splitwise.SplitwiseMobile.views.SplitwiseSplashScreen"
+
+private const val LEGACY_GSI_ACTIVITY_NAME =
+    "app.morphe.extension.shared.patches.LegacyGoogleSignInActivity"
+
+private const val SPLITWISE_GOOGLE_SIGN_IN_SERVICE_CLASS =
+    "Lcom/Splitwise/SplitwiseMobile/features/login/CredentialManagerGoogleSignInService;"
+
+private const val SIGN_IN_CANCELLED_CLASS =
+    "Lcom/Splitwise/SplitwiseMobile/features/login/GoogleSignInService\$SignInResult\$SignInCancelled;"
+
+private const val DEFAULT_SERVER_CLIENT_ID = "914255498415"
 
 private var launcherActivityClassName: String? = null
 
@@ -163,6 +177,19 @@ val gmsCoreSupportPatch = patch(
                 setAttribute("android:value", SPLITWISE_PACKAGE_SIGNATURE)
             }
 
+            // Register translucent bridge activity for legacy GoogleSignInClient (Morphe MicroG 8.0).
+            val hasLegacyGsiActivity = application.elements("activity").any {
+                it.attribute("android:name") == LEGACY_GSI_ACTIVITY_NAME
+            }
+            if (!hasLegacyGsiActivity) {
+                application.appendChild("activity") {
+                    setAttribute("android:name", LEGACY_GSI_ACTIVITY_NAME)
+                    setAttribute("android:exported", "false")
+                    setAttribute("android:excludeFromRecents", "true")
+                    setAttribute("android:theme", "@android:style/Theme.Translucent.NoTitleBar")
+                }
+            }
+
             // Make Morphe MicroG visible on Android 11+.
             val existingQueries = manifest.elements("queries").firstOrNull()
             if (existingQueries != null) {
@@ -184,14 +211,8 @@ val gmsCoreSupportPatch = patch(
         }
 
         // 2. Bypass Google Play Services availability checks BEFORE replaceStrings rewrites
-        //    "com.google.android.gms" (which GooglePlayUtilityFingerprint matches on).
+        //    "com.google.android.gms".
         var availabilityPatched = false
-        GooglePlayUtilityFingerprint.matchOrNull()?.method?.let {
-            it.returnEarly(0)
-            availabilityPatched = true
-            logger.info("GooglePlayUtilityFingerprint matched and bypassed.")
-        } ?: logger.warning("GooglePlayUtilityFingerprint did not match; trying class-based fallbacks.")
-
         listOf(
             "GooglePlayServicesUtilLight" to GooglePlayServicesUtilLightFingerprint,
             "GoogleApiAvailabilityLight(Context, Int)" to GoogleApiAvailabilityLightFingerprint,
@@ -204,7 +225,11 @@ val gmsCoreSupportPatch = patch(
             }
         }
         if (!availabilityPatched) {
-            logger.warning("No Google Play Services availability check matched; availability override skipped.")
+            GooglePlayUtilityFingerprint.matchOrNull()?.method?.let {
+                it.returnEarly(0)
+                availabilityPatched = true
+                logger.info("GooglePlayUtilityFingerprint matched and bypassed.")
+            } ?: logger.warning("No Google Play Services availability check matched; availability override skipped.")
         }
 
         ServiceCheckFingerprint.matchOrNull()?.method?.let {
@@ -213,8 +238,8 @@ val gmsCoreSupportPatch = patch(
         } ?: logger.warning("ServiceCheckFingerprint did not match; skipping service check override.")
 
         // 3. Route Android 14+ Credential Manager away from the OS framework provider
-        //    (which calls real Google Play Services) to CredentialProviderPlayServicesImpl
-        //    (which gets routed to GmsCore/MicroG below).
+        //    (real Google Play Services) and disable newer identitycredentials APIs
+        //    (unsupported by Morphe MicroG 8.0).
         CredentialProviderFrameworkImplFingerprint.matchOrNull()?.method?.let {
             it.returnEarly(false)
             logger.info("CredentialProviderFrameworkImpl.isAvailableOnDevice bypassed.")
@@ -229,9 +254,11 @@ val gmsCoreSupportPatch = patch(
             logger.info("CredentialProviderPlayServicesImpl.isAvailableOnDevice() forced true.")
         }
         CredentialProviderPlayServicesImplMinApkFingerprint.matchOrNull()?.method?.let {
-            it.returnEarly(true)
+            // Returning false skips GetDigitalCredentialController, GetRestoreCredentialController,
+            // and GetCredentialController (identitycredentials.service.START), which fail on Morphe MicroG 8.0.
+            it.returnEarly(false)
             playServicesProviderPatched = true
-            logger.info("CredentialProviderPlayServicesImpl.isAvailableOnDevice(Int) forced true.")
+            logger.info("CredentialProviderPlayServicesImpl.isAvailableOnDevice(Int) forced false.")
         }
         if (!playServicesProviderPatched) {
             logger.warning(
@@ -290,8 +317,69 @@ val gmsCoreSupportPatch = patch(
             null
         }
 
-        // 5. Configure the vendor group ID inside the injected extension.
+        // 5. Configure the vendor group ID and server client ID inside the injected extension.
         GmsCoreSupportVendorFingerprint.method.returnEarly(GMS_CORE_VENDOR_GROUP_ID)
+
+        // 5b. Bridge Splitwise's CredentialManagerGoogleSignInService to legacy GoogleSignInClient
+        //     (com.google.android.gms.auth.GOOGLE_SIGN_IN / auth.api.signin.service.START)
+        //     because Morphe MicroG 8.0 does not implement identitycredentials / One Tap Identity sign-in.
+        val signInServiceClass = classDefByOrNull(SPLITWISE_GOOGLE_SIGN_IN_SERVICE_CLASS)
+        if (signInServiceClass != null) {
+            val serverClientId = signInServiceClass.staticFields
+                .firstOrNull { it.name == "SERVER_ID" }
+                ?.initialValue
+                ?.let { it as? StringEncodedValue }
+                ?.value
+                ?: DEFAULT_SERVER_CLIENT_ID
+
+            LegacyGsiServerClientIdFingerprint.method.returnEarly(serverClientId)
+
+            val mutableService = mutableClassDefBy(signInServiceClass)
+            mutableService.methods.forEach { method ->
+                when (method.name) {
+                    "signInWithGoogle" -> {
+                        if (
+                            method.parameterTypes == listOf(
+                                "Landroid/app/Activity;",
+                                "Lkotlin/coroutines/Continuation;",
+                            )
+                        ) {
+                            method.addInstruction(
+                                0,
+                                "invoke-static { p1, p2 }, $LEGACY_GSI_EXTENSION_CLASS->" +
+                                    "startSignIn(Landroid/app/Activity;Ljava/lang/Object;)Ljava/lang/Object;",
+                            )
+                            method.addInstruction(1, "move-result-object v0")
+                            method.addInstruction(2, "return-object v0")
+                            logger.info("CredentialManagerGoogleSignInService.signInWithGoogle bridged to legacy GoogleSignIn (serverClientId=$serverClientId).")
+                        }
+                    }
+
+                    "attemptSeamlessSignIn" -> {
+                        if (
+                            method.parameterTypes == listOf(
+                                "Landroid/app/Activity;",
+                                "Lkotlin/coroutines/Continuation;",
+                            )
+                        ) {
+                            method.addInstruction(0, "sget-object v0, $SIGN_IN_CANCELLED_CLASS->INSTANCE:$SIGN_IN_CANCELLED_CLASS")
+                            method.addInstruction(1, "return-object v0")
+                            logger.info("CredentialManagerGoogleSignInService.attemptSeamlessSignIn bypassed.")
+                        }
+                    }
+
+                    "clearCredentialState" -> {
+                        if (method.parameterTypes == listOf("Lkotlin/coroutines/Continuation;")) {
+                            method.addInstruction(0, "sget-object v0, Lkotlin/Unit;->INSTANCE:Lkotlin/Unit;")
+                            method.addInstruction(1, "return-object v0")
+                            logger.info("CredentialManagerGoogleSignInService.clearCredentialState bypassed.")
+                        }
+                    }
+                }
+            }
+        } else {
+            logger.warning("CredentialManagerGoogleSignInService not found; legacy GoogleSignIn bridge skipped.")
+        }
 
         // 6. Hook the launcher activity's onCreate(Bundle) to verify MicroG at startup.
         val targetActivity = launcherActivityClassName ?: DEFAULT_SPLASH_ACTIVITY

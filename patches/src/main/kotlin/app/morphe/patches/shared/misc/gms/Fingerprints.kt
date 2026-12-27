@@ -7,6 +7,16 @@ import com.android.tools.smali.dexlib2.AccessFlags
 internal const val GMS_CORE_EXTENSION_CLASS =
     "Lapp/morphe/extension/shared/patches/GmsCoreSupportPatch;"
 
+internal const val LEGACY_GSI_EXTENSION_CLASS =
+    "Lapp/morphe/extension/shared/patches/LegacyGoogleSignInActivity;"
+
+internal object LegacyGsiServerClientIdFingerprint : Fingerprint(
+    definingClass = LEGACY_GSI_EXTENSION_CLASS,
+    name = "getServerClientId",
+    returnType = "Ljava/lang/String;",
+    parameters = emptyList(),
+)
+
 internal object GooglePlayUtilityFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
     returnType = "I",
