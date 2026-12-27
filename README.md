@@ -2,10 +2,6 @@
 
 Morphe Patches for Splitwise.
 
-## 🛠️ Todo
-- [ ] Fix Google login
-
-&nbsp;
 ## 🩹 Patches list
 
 <!-- PATCHES_START EXPANDED -->
