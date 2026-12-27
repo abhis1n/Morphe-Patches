@@ -1,3 +1,15 @@
+# [1.1.0-dev.1](https://github.com/abhis1n/Morphe-Patches/compare/v1.0.1...v1.1.0-dev.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* update splitwise version to 26.12.2 ([6940b04](https://github.com/abhis1n/Morphe-Patches/commit/6940b04a050fe1ac1664ffe60a17a72be78c21bb))
+
+
+### Features
+
+* add GmsCore support patch for Splitwise ([88bed39](https://github.com/abhis1n/Morphe-Patches/commit/88bed398b22855715b230676afc8785a2a2023f9))
+
 ## [1.0.1](https://github.com/abhis1n/Morphe-Patches/compare/v1.0.0...v1.0.1) (2026-06-17)
 
 
